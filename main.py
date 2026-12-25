@@ -1,67 +1,75 @@
-"""FastAPI backend server for Quantum Tic-Tac-Toe."""
+"""FastAPI application factory for Quantum Tic-Tac-Toe."""
 
 from __future__ import annotations
 
-from typing import Any
-
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
 
-from quantum_engine import QuantumTicTacToeEngine
-
-app = FastAPI(
-    title="Quantum Tic-Tac-Toe API",
-    description="Backend API for Quantum Tic-Tac-Toe using Qiskit v2.x and NetworkX.",
-    version="1.0.0",
+from analytics_service import AnalyticsService
+from backend.config import Settings, load_settings
+from backend.game_manager import GameManager
+from backend.routers import (
+    analytics,
+    experiments,
+    health,
+    learning,
+    legacy,
+    rooms,
+    sessions,
 )
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-engine = QuantumTicTacToeEngine()
+from experiment_studio import ExperimentStudioService
+from learning_mode import LearningModeService
+from replay_service import ReplayService
+from room_manager import RoomManager
+from websocket_manager import WebSocketManager
 
 
-class MoveRequest(BaseModel):
-    """Payload for placing a quantum superposition move on two cells."""
+def create_app(settings: Settings | None = None) -> FastAPI:
+    """Create and configure the FastAPI application with isolated session state."""
+    resolved_settings = settings or load_settings()
+    analytics_service = AnalyticsService(resolved_settings.analytics_db_path)
+    replay_service = ReplayService()
+    experiment_studio = ExperimentStudioService(analytics_service=analytics_service)
+    learning_service = LearningModeService()
 
-    cell_a: int = Field(..., ge=0, le=8, description="First target cell index (0-8).")
-    cell_b: int = Field(..., ge=0, le=8, description="Second target cell index (0-8).")
+    application = FastAPI(
+        title="Quantum Tic-Tac-Toe API",
+        description="Session-isolated Quantum Tic-Tac-Toe backend using Qiskit v2.x and NetworkX.",
+        version="2.0.0",
+    )
+
+    application.state.settings = resolved_settings
+    application.state.analytics_service = analytics_service
+    application.state.replay_service = replay_service
+    application.state.experiment_studio = experiment_studio
+    application.state.learning_service = learning_service
+    application.state.game_manager = GameManager(
+        replay_service=replay_service,
+        analytics_service=analytics_service,
+    )
+    application.state.room_manager = RoomManager(
+        replay_service=replay_service,
+        analytics_service=analytics_service,
+    )
+    application.state.ws_manager = WebSocketManager()
+
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=resolved_settings.cors_origins,
+        allow_credentials=resolved_settings.cors_allow_credentials,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    application.include_router(health.router)
+    application.include_router(sessions.router)
+    application.include_router(rooms.router)
+    application.include_router(experiments.router)
+    application.include_router(learning.router)
+    application.include_router(analytics.router)
+    application.include_router(legacy.router)
+
+    return application
 
 
-@app.post("/new-game")
-def new_game() -> dict[str, Any]:
-    """Reset board, entanglement graph, and quantum circuit for a new game."""
-    engine.reset()
-    return engine.get_state()
-
-
-@app.get("/state")
-def get_state() -> dict[str, Any]:
-    """Return classical marks, quantum marks per cell, graph, turn, winner, and event log."""
-    return engine.get_state()
-
-
-@app.post("/move")
-def make_move(payload: MoveRequest) -> dict[str, Any]:
-    """Validate and apply a quantum move, resolving any cycle collapse if detected."""
-    try:
-        return engine.make_move(payload.cell_a, payload.cell_b)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-
-@app.get("/circuit")
-def get_circuit() -> dict[str, Any]:
-    """Return a text diagram and metadata of the current Qiskit QuantumCircuit."""
-    return {
-        "circuit": engine.get_circuit_diagram(),
-        "num_qubits": engine.qc.num_qubits,
-        "num_clbits": engine.qc.num_clbits,
-        "depth": engine.qc.depth(),
-    }
+app = create_app()

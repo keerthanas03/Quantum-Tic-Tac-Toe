@@ -1,4 +1,4 @@
-"""Quantum Tic-Tac-Toe game engine powered by Qiskit v2.x and NetworkX."""
+"""Quantum Tic-Tac-Toe game state engine delegating circuit ops to QuantumCircuitService."""
 
 from __future__ import annotations
 
@@ -6,8 +6,9 @@ from collections import deque
 from typing import Any
 
 import networkx as nx
-from qiskit import ClassicalRegister, QuantumCircuit, QuantumRegister
-from qiskit.primitives import StatevectorSampler
+from qiskit import QuantumCircuit
+
+from backend.circuit_service import QuantumCircuitService
 
 WINNING_LINES: tuple[tuple[int, int, int], ...] = (
     (0, 1, 2),
@@ -22,24 +23,41 @@ WINNING_LINES: tuple[tuple[int, int, int], ...] = (
 
 
 class QuantumTicTacToeEngine:
-    """Manages Quantum Tic-Tac-Toe board state, entanglement graph, and Qiskit circuit."""
+    """Manages one Quantum Tic-Tac-Toe game's board, entanglement graph, turn, and history."""
 
     NUM_CELLS = 9
     MAX_MOVES = 9
 
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        circuit_service: QuantumCircuitService | None = None,
+        replay_service: Any = None,
+        game_id: str | None = None,
+        opponent: str = "human",
+        difficulty: str = "intermediate",
+    ) -> None:
+        self.circuit_service = circuit_service or QuantumCircuitService(
+            num_cells=self.NUM_CELLS,
+            max_moves=self.MAX_MOVES,
+        )
+        self.replay_service = replay_service
+        self.game_id = game_id
+        self._opponent = opponent
+        self._difficulty = difficulty
         self.reset()
 
+    @property
+    def qc(self) -> QuantumCircuit:
+        """Expose underlying Qiskit QuantumCircuit for inspection and backward compatibility."""
+        return self.circuit_service.qc
+
     def reset(self) -> None:
-        """Reset board, entanglement graph, and Qiskit QuantumCircuit for a new game."""
+        """Reset board, entanglement graph, quantum circuit, turn, and measurement history."""
         self.board: list[str | None] = [None] * self.NUM_CELLS
         self.graph: nx.Graph = nx.Graph()
         self.graph.add_nodes_from(range(self.NUM_CELLS))
 
-        self.q = QuantumRegister(self.NUM_CELLS, "q")
-        self.m = QuantumRegister(self.MAX_MOVES, "m")
-        self.c = ClassicalRegister(self.NUM_CELLS, "c")
-        self.qc = QuantumCircuit(self.q, self.m, self.c)
+        self.circuit_service.reset()
 
         self.current_player: str = "X"
         self.move_count: int = 0
@@ -50,7 +68,16 @@ class QuantumTicTacToeEngine:
             {"id": 0, "type": "info", "message": "New game started. Player X goes first."}
         ]
         self.last_collapse: dict[str, Any] | None = None
-        self._collapsed_cells_info: dict[int, dict[str, Any]] = {}
+        self.measurement_results: list[dict[str, Any]] = []
+
+        if self.replay_service is not None and self.game_id is not None:
+            self.replay_service.initialize_game(
+                game_id=self.game_id,
+                engine=self,
+                mode="quantum",
+                opponent=self._opponent,
+                difficulty=self._difficulty,
+            )
 
     def apply_quantum_move(
         self,
@@ -65,14 +92,22 @@ class QuantumTicTacToeEngine:
             raise ValueError("Maximum number of quantum moves (9) reached.")
 
         ancilla_idx = self.move_count
-        ancilla_qubit = self.m[ancilla_idx]
-
-        # Entangle ancilla qubit m with cell_a and cell_b so exactly one branch flips on collapse.
-        self.qc.h(ancilla_qubit)
-        self.qc.cx(ancilla_qubit, self.q[cell_a])
-        self.qc.x(ancilla_qubit)
-        self.qc.cx(ancilla_qubit, self.q[cell_b])
-        self.qc.x(ancilla_qubit)
+        if self.replay_service is not None and self.game_id is not None:
+            self.circuit_service.apply_superposition_move(
+                cell_a,
+                cell_b,
+                ancilla_idx,
+                on_gate=lambda gate_name, q_indices: self.replay_service.record_gate_operation(
+                    game_id=self.game_id,
+                    engine=self,
+                    player=player,
+                    move_id=move_id,
+                    gate_name=gate_name,
+                    qubit_indices=q_indices,
+                ),
+            )
+        else:
+            self.circuit_service.apply_superposition_move(cell_a, cell_b, ancilla_idx)
 
         move_record = {
             "move_id": move_id,
@@ -111,7 +146,12 @@ class QuantumTicTacToeEngine:
 
         return None
 
-    def resolve_collapse(self, cycle_nodes: list[int]) -> dict[str, Any]:
+    def resolve_collapse(
+        self,
+        cycle_nodes: list[int],
+        player: str | None = None,
+        move_id: int | None = None,
+    ) -> dict[str, Any]:
         """Measure entangled qubits via StatevectorSampler(shots=1) and collapse the component."""
         if not cycle_nodes:
             raise ValueError("cycle_nodes must not be empty.")
@@ -125,18 +165,35 @@ class QuantumTicTacToeEngine:
         if not component_nodes:
             raise ValueError("No connected component found for the given cycle_nodes.")
 
-        for node in component_nodes:
-            self.qc.measure(self.q[node], self.c[node])
+        resolved_player = player or self.current_player
+        resolved_move_id = move_id if move_id is not None else self.move_count
 
-        sampler = StatevectorSampler()
-        result = sampler.run([self.qc], shots=1).result()
-        bitstring: str = result[0].data.c.get_bitstrings()[0]
+        if self.replay_service is not None and self.game_id is not None:
+            self.replay_service.record_cycle_detection(
+                game_id=self.game_id,
+                engine=self,
+                player=resolved_player,
+                move_id=resolved_move_id,
+                cycle_nodes=list(cycle_nodes),
+                component_nodes=component_nodes,
+            )
 
-        # Qiskit bitstrings are big-endian (c[8]..c[0]), so cell i sits at index (NUM_CELLS - 1 - i).
-        measured_bits = {
-            node: int(bitstring[self.NUM_CELLS - 1 - node])
-            for node in component_nodes
-        }
+        bitstring, measured_bits = self.circuit_service.measure_and_sample(
+            component_nodes,
+            shots=1,
+        )
+
+        if self.replay_service is not None and self.game_id is not None:
+            self.replay_service.record_measurement(
+                game_id=self.game_id,
+                engine=self,
+                player=resolved_player,
+                move_id=resolved_move_id,
+                measured_qubits=component_nodes,
+                bitstring=bitstring,
+                measured_bits=measured_bits,
+                cycle_nodes=list(cycle_nodes),
+            )
 
         assignments = self._assign_component_moves(
             cycle_nodes=cycle_nodes,
@@ -146,18 +203,14 @@ class QuantumTicTacToeEngine:
 
         collapsed_cells: dict[int, str] = {}
         for cell, move_record in assignments.items():
-            player = move_record["player"]
-            self.board[cell] = player
-            collapsed_cells[cell] = player
-            self._collapsed_cells_info[cell] = {
-                "player": player,
-                "move_id": move_record["move_id"],
-            }
+            mark_player = move_record["player"]
+            self.board[cell] = mark_player
+            collapsed_cells[cell] = mark_player
 
         edges_to_remove = list(self.graph.edges(component_nodes))
         self.graph.remove_edges_from(edges_to_remove)
 
-        return {
+        collapse_result = {
             "bitstring": bitstring,
             "board": list(self.board),
             "cycle_nodes": list(cycle_nodes),
@@ -165,6 +218,18 @@ class QuantumTicTacToeEngine:
             "measured_bits": measured_bits,
             "collapsed_cells": collapsed_cells,
         }
+        self.measurement_results.append(collapse_result)
+
+        if self.replay_service is not None and self.game_id is not None:
+            self.replay_service.record_collapse_result(
+                game_id=self.game_id,
+                engine=self,
+                player=resolved_player,
+                move_id=resolved_move_id,
+                collapse_result=collapse_result,
+            )
+
+        return collapse_result
 
     def check_winner(self) -> str | None:
         """Check classical marks only for a 3-in-a-row win or a draw."""
@@ -211,8 +276,35 @@ class QuantumTicTacToeEngine:
             raise ValueError(f"Game is already over (result: {self.winner}).")
 
         player = self.current_player
+        self._validate_move_inputs(cell_a, cell_b, player)
+        if self.move_count >= self.MAX_MOVES:
+            raise ValueError("Maximum number of quantum moves (9) reached.")
+
         move_id = self.move_count + 1
+        ancilla_idx = self.move_count
+        if self.replay_service is not None and self.game_id is not None:
+            self.replay_service.record_move_selection(
+                game_id=self.game_id,
+                engine=self,
+                player=player,
+                move_id=move_id,
+                cell_a=cell_a,
+                cell_b=cell_b,
+                ancilla_idx=ancilla_idx,
+                mode="quantum",
+            )
+
         self.apply_quantum_move(cell_a, cell_b, player, move_id)
+
+        if self.replay_service is not None and self.game_id is not None:
+            self.replay_service.record_entanglement_change(
+                game_id=self.game_id,
+                engine=self,
+                player=player,
+                move_id=move_id,
+                cell_a=cell_a,
+                cell_b=cell_b,
+            )
 
         event_parts = [
             f"Player {player} placed quantum move #{move_id} on cells ({cell_a}, {cell_b})."
@@ -223,14 +315,21 @@ class QuantumTicTacToeEngine:
                 "type": "move",
                 "player": player,
                 "move_id": move_id,
-                "message": f"Move #{move_id}: Player {player} placed a spooky mark on Cell {cell_a} and Cell {cell_b}.",
+                "message": (
+                    f"Move #{move_id}: Player {player} placed a spooky mark on "
+                    f"Cell {cell_a} and Cell {cell_b}."
+                ),
             }
         )
         self.last_collapse = None
 
         cycle_nodes = self.check_cycle()
         if cycle_nodes is not None:
-            collapse_result = self.resolve_collapse(cycle_nodes)
+            collapse_result = self.resolve_collapse(
+                cycle_nodes,
+                player=player,
+                move_id=move_id,
+            )
             self.last_collapse = collapse_result
             collapsed_summary = ", ".join(
                 f"Cell {cell} = {mark}"
@@ -245,7 +344,10 @@ class QuantumTicTacToeEngine:
                     "id": len(self.event_log),
                     "type": "collapse",
                     "bitstring": collapse_result["bitstring"],
-                    "message": f"Loop detected on cells [{', '.join(map(str, cycle_nodes))}]! Collapsed (|{collapse_result['bitstring']}⟩) → {collapsed_summary}.",
+                    "message": (
+                        f"Loop detected on cells [{', '.join(map(str, cycle_nodes))}]! "
+                        f"Collapsed (|{collapse_result['bitstring']}⟩) → {collapsed_summary}."
+                    ),
                 }
             )
 
@@ -259,6 +361,15 @@ class QuantumTicTacToeEngine:
                     "message": "Game ended in a draw with no classical 3-in-a-row.",
                 }
             )
+            if self.replay_service is not None and self.game_id is not None:
+                self.replay_service.record_game_outcome(
+                    game_id=self.game_id,
+                    engine=self,
+                    move_id=move_id,
+                    winner="DRAW",
+                    winning_line=None,
+                    mode="quantum",
+                )
         elif winner in ("X", "O"):
             event_parts.append(f"Player {winner} wins!")
             line_str = ", ".join(map(str, self.winning_line or []))
@@ -267,11 +378,32 @@ class QuantumTicTacToeEngine:
                     "id": len(self.event_log),
                     "type": "win",
                     "player": winner,
-                    "message": f"Player {winner} wins with a classical 3-in-a-row on cells ({line_str})!",
+                    "message": (
+                        f"Player {winner} wins with a classical 3-in-a-row on "
+                        f"cells ({line_str})!"
+                    ),
                 }
             )
+            if self.replay_service is not None and self.game_id is not None:
+                self.replay_service.record_game_outcome(
+                    game_id=self.game_id,
+                    engine=self,
+                    move_id=move_id,
+                    winner=winner,
+                    winning_line=self.winning_line,
+                    mode="quantum",
+                )
         else:
             self.current_player = "O" if player == "X" else "X"
+            if self.replay_service is not None and self.game_id is not None:
+                self.replay_service.record_player_turn(
+                    game_id=self.game_id,
+                    engine=self,
+                    player=self.current_player,
+                    move_id=move_id,
+                    previous_player=player,
+                    mode="quantum",
+                )
 
         self.last_event = " ".join(event_parts)
         return self.get_state()
@@ -325,6 +457,7 @@ class QuantumTicTacToeEngine:
     def get_state(self) -> dict[str, Any]:
         """Return full serializable game state."""
         return {
+            "mode": "quantum",
             "classical_marks": list(self.board),
             "quantum_marks": self.get_quantum_marks(),
             "graph": self.get_graph_data(),
@@ -336,11 +469,33 @@ class QuantumTicTacToeEngine:
             "last_event": self.last_event,
             "event_log": list(self.event_log),
             "last_collapse": self.last_collapse,
+            "measurement_results": list(self.measurement_results),
         }
 
     def get_circuit_diagram(self) -> str:
         """Return a text diagram of the current Qiskit QuantumCircuit."""
-        return str(self.qc.draw(output="text"))
+        return self.circuit_service.get_diagram()
+
+    def get_circuit_metadata(self) -> dict[str, Any]:
+        """Return circuit diagram and qubit/depth metadata."""
+        return self.circuit_service.get_metadata()
+
+    def run_measurement_experiment(
+        self,
+        qubits: list[int] | str | None = None,
+        shots: int = 1000,
+        basis: str = "Z",
+    ) -> dict[str, Any]:
+        """Run a non-mutating repeated-shot probability experiment on the session circuit."""
+        latest_bitstring = (
+            self.measurement_results[-1]["bitstring"] if self.measurement_results else None
+        )
+        return self.circuit_service.simulate_measurement_experiment(
+            qubits=qubits,
+            shots=shots,
+            basis=basis,
+            recorded_bitstring=latest_bitstring,
+        )
 
     def _validate_move_inputs(self, cell_a: int, cell_b: int, player: str) -> None:
         if player not in ("X", "O"):
@@ -364,7 +519,7 @@ class QuantumTicTacToeEngine:
         assignments: dict[int, dict[str, Any]] = {}
         remaining_moves: list[dict[str, Any]] = []
 
-        for u, v, data in self.graph.edges(component_nodes, data=True):
+        for _, _, data in self.graph.edges(component_nodes, data=True):
             remaining_moves.extend(data.get("moves", []))
 
         # Seed the cycle orientation from the first cycle edge using the measured bit.

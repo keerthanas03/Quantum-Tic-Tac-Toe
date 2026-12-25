@@ -7,7 +7,6 @@ const CENTER_Y = SVG_HEIGHT / 2;
 const RADIUS = 122;
 
 function getNodePosition(index) {
-  // Start at top (-90 deg) and arrange cells 0-8 clockwise so no 3 nodes are collinear.
   const angle = -Math.PI / 2 + (index * 2 * Math.PI) / 9;
   return {
     x: CENTER_X + RADIUS * Math.cos(angle),
@@ -22,20 +21,17 @@ function buildEdgeGeometry(sourcePos, targetPos, parallelIndex, parallelTotal) {
   const nx = -dy / dist;
   const ny = dx / dist;
 
-  // Offset parallel edges on the same pair (e.g. a 2-cycle) in opposite arcs.
   let curveOffset = 0;
   if (parallelTotal > 1) {
     const centered = parallelIndex - (parallelTotal - 1) / 2;
     curveOffset = centered * 38;
   } else {
-    // Gentle deterministic curve so labels stay crisp near the chord midpoint.
     curveOffset = 10;
   }
 
   const midX = (sourcePos.x + targetPos.x) / 2 + nx * curveOffset;
   const midY = (sourcePos.y + targetPos.y) / 2 + ny * curveOffset;
 
-  // Quadratic Bezier midpoint at t=0.5 is 0.25*P0 + 0.5*C + 0.25*P1.
   const labelX = 0.25 * sourcePos.x + 0.5 * midX + 0.25 * targetPos.x;
   const labelY = 0.25 * sourcePos.y + 0.5 * midY + 0.25 * targetPos.y;
 
@@ -56,7 +52,6 @@ export default function EntanglementGraph({
   const displayedEdges = showCollapseSnapshot ? collapsingEdges : edges;
   const cycleNodeSet = new Set(collapseNodes);
 
-  // Group edges by unordered endpoint pair to handle parallel edges cleanly.
   const pairGroups = new Map();
   for (const edge of displayedEdges) {
     const a = Math.min(edge.source, edge.target);
@@ -71,28 +66,28 @@ export default function EntanglementGraph({
   return (
     <div className="flex flex-col gap-3">
       {/* Legend */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
         <div className="flex flex-wrap items-center gap-3">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-4 rounded-full bg-blue-400" />
+          <span className="inline-flex items-center gap-1.5 font-medium">
+            <span className="h-2.5 w-4 rounded-full bg-sky-500" />
             Player X
           </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-4 rounded-full bg-purple-400" />
+          <span className="inline-flex items-center gap-1.5 font-medium">
+            <span className="h-2.5 w-4 rounded-full bg-indigo-500" />
             Player O
           </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-4 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.85)]" />
+          <span className="inline-flex items-center gap-1.5 font-medium">
+            <span className="h-2.5 w-4 rounded-full bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.55)]" />
             Cycle Collapse
           </span>
         </div>
-        <span className="font-mono text-[11px] text-slate-500">
+        <span className="font-mono text-[11px] font-medium text-slate-500">
           {displayedEdges.length} {displayedEdges.length === 1 ? 'edge' : 'edges'}
         </span>
       </div>
 
       {/* SVG Network */}
-      <div className="relative flex items-center justify-center rounded-2xl border border-slate-800 bg-slate-950/90 p-2">
+      <div className="glass-card relative flex items-center justify-center rounded-2xl p-2">
         <svg
           viewBox={`0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`}
           className="w-full max-w-[380px] h-auto select-none"
@@ -101,7 +96,7 @@ export default function EntanglementGraph({
         >
           <defs>
             <filter id="cycle-glow" x="-30%" y="-30%" width="160%" height="160%">
-              <feGaussianBlur stdDeviation="3.5" result="blur" />
+              <feGaussianBlur stdDeviation="3.2" result="blur" />
               <feMerge>
                 <feMergeNode in="blur" />
                 <feMergeNode in="SourceGraphic" />
@@ -115,8 +110,8 @@ export default function EntanglementGraph({
             cy={CENTER_Y}
             r={RADIUS}
             fill="none"
-            stroke="#1e293b"
-            strokeWidth="1"
+            stroke="#bae6fd"
+            strokeWidth="1.25"
             strokeDasharray="4 5"
           />
 
@@ -139,20 +134,20 @@ export default function EntanglementGraph({
 
               const isX = edge.player === 'X';
               const strokeColor = isCycleEdge
-                ? '#fbbf24'
+                ? '#d97706'
                 : isX
-                ? '#3b82f6'
-                : '#a855f7';
+                ? '#0284c7'
+                : '#4f46e5';
               const badgeFill = isCycleEdge
-                ? '#451a03'
+                ? '#fef3c7'
                 : isX
-                ? '#172554'
-                : '#3b0764';
+                ? '#e0f2fe'
+                : '#e0e7ff';
               const badgeText = isCycleEdge
-                ? '#fde68a'
+                ? '#92400e'
                 : isX
-                ? '#93c5fd'
-                : '#e9d5ff';
+                ? '#075985'
+                : '#3730a3';
 
               return (
                 <g key={`${pairKey}-${edge.move_id}`}>
@@ -174,7 +169,7 @@ export default function EntanglementGraph({
                       rx="6"
                       fill={badgeFill}
                       stroke={strokeColor}
-                      strokeWidth="1.25"
+                      strokeWidth="1.35"
                     />
                     <text
                       textAnchor="middle"
@@ -203,21 +198,21 @@ export default function EntanglementGraph({
             );
 
             const fill = isHighlightedNode
-              ? '#451a03'
+              ? '#fef3c7'
               : mark === 'X'
-              ? '#083344'
+              ? '#e0f2fe'
               : mark === 'O'
-              ? '#4a044e'
-              : '#0f172a';
+              ? '#e0e7ff'
+              : '#ffffff';
             const stroke = isHighlightedNode
-              ? '#fbbf24'
+              ? '#d97706'
               : mark === 'X'
-              ? '#22d3ee'
+              ? '#0284c7'
               : mark === 'O'
-              ? '#e879f9'
+              ? '#4f46e5'
               : hasActiveEdge
-              ? '#64748b'
-              : '#334155';
+              ? '#38bdf8'
+              : '#94a3b8';
 
             return (
               <g key={idx} transform={`translate(${pos.x.toFixed(1)}, ${pos.y.toFixed(1)})`}>
@@ -225,14 +220,14 @@ export default function EntanglementGraph({
                   r="19"
                   fill={fill}
                   stroke={stroke}
-                  strokeWidth={isHighlightedNode || mark ? 2.5 : 1.5}
+                  strokeWidth={isHighlightedNode || mark ? 2.5 : 1.6}
                   filter={isHighlightedNode ? 'url(#cycle-glow)' : undefined}
                 />
                 <text
                   y={mark ? -4 : 0}
                   textAnchor="middle"
                   dominantBaseline="central"
-                  fill="#f8fafc"
+                  fill="#0f2942"
                   fontSize={mark ? '9.5' : '12'}
                   fontWeight="700"
                   fontFamily="JetBrains Mono, monospace"
@@ -244,7 +239,7 @@ export default function EntanglementGraph({
                     y="7"
                     textAnchor="middle"
                     dominantBaseline="central"
-                    fill={mark === 'X' ? '#67e8f9' : '#f0abfc'}
+                    fill={mark === 'X' ? '#0369a1' : '#4338ca'}
                     fontSize="10"
                     fontWeight="700"
                     fontFamily="Space Grotesk, sans-serif"
@@ -259,7 +254,7 @@ export default function EntanglementGraph({
 
         {displayedEdges.length === 0 && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <span className="rounded-xl border border-slate-800 bg-slate-900/90 px-3 py-1.5 text-xs text-slate-400">
+            <span className="glass-subtle rounded-xl px-3.5 py-1.5 text-xs font-medium text-slate-600 shadow-sm">
               No active entanglements yet — place a move to add an edge
             </span>
           </div>
@@ -267,7 +262,7 @@ export default function EntanglementGraph({
       </div>
 
       {/* Active moves / collapse status note */}
-      <p className="text-xs text-slate-400">
+      <p className="text-xs text-slate-600">
         {showCollapseSnapshot
           ? `Highlighting collapsed loop on cells [${collapseNodes.join(', ')}] before edges clear.`
           : 'Nodes 0–8 represent board cells; each edge links the two superposed cells of a move.'}

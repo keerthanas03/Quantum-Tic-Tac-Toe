@@ -26,24 +26,24 @@ export default function BoardCell({
   const borderAndBg = (() => {
     if (isWinningCell) {
       return classicalMark === 'X'
-        ? 'border-cyan-400 bg-cyan-950/50 shadow-[0_0_28px_rgba(34,211,238,0.35)]'
-        : 'border-fuchsia-400 bg-fuchsia-950/50 shadow-[0_0_28px_rgba(232,121,249,0.35)]';
+        ? 'border-sky-500 bg-sky-100/85 shadow-[0_8px_28px_rgba(14,165,233,0.28)]'
+        : 'border-indigo-500 bg-indigo-100/85 shadow-[0_8px_28px_rgba(99,102,241,0.28)]';
     }
     if (isCollapsedFlash) {
-      return 'border-amber-400 bg-amber-950/35';
+      return 'border-amber-400 bg-amber-100/80 shadow-[0_6px_22px_rgba(245,158,11,0.22)]';
     }
     if (isSelected) {
       return currentPlayer === 'X'
-        ? 'border-cyan-400 bg-cyan-950/40 ring-2 ring-cyan-400/70 shadow-[0_0_26px_rgba(34,211,238,0.45)]'
-        : 'border-fuchsia-400 bg-fuchsia-950/40 ring-2 ring-fuchsia-400/70 shadow-[0_0_26px_rgba(232,121,249,0.45)]';
+        ? 'border-sky-500 bg-sky-100/80 ring-2 ring-sky-400/70 shadow-[0_8px_24px_rgba(14,165,233,0.25)]'
+        : 'border-indigo-500 bg-indigo-100/80 ring-2 ring-indigo-400/70 shadow-[0_8px_24px_rgba(99,102,241,0.25)]';
     }
     if (isEntangledHighlight) {
-      return 'border-indigo-400/80 bg-indigo-950/35 shadow-[0_0_16px_rgba(129,140,248,0.28)]';
+      return 'border-cyan-500/80 bg-cyan-50/85 shadow-[0_6px_18px_rgba(6,182,212,0.18)]';
     }
     if (isCollapsed) {
-      return 'border-slate-700/80 bg-slate-900/90';
+      return 'border-sky-200/90 bg-white/85 shadow-sm';
     }
-    return 'border-slate-800 bg-slate-900/65 hover:border-slate-600 hover:bg-slate-800/75';
+    return 'border-white/85 bg-white/62 hover:border-sky-300 hover:bg-white/82 shadow-[0_4px_16px_-4px_rgba(14,116,144,0.10)]';
   })();
 
   return (
@@ -54,7 +54,7 @@ export default function BoardCell({
       onMouseEnter={() => onHoverCell(index)}
       onMouseLeave={() => onHoverCell(null)}
       aria-label={`Cell ${index}${classicalMark ? `, classical ${classicalMark}` : ''}`}
-      className={`group relative flex aspect-square w-full flex-col justify-between rounded-2xl border-2 p-2.5 sm:p-3.5 text-left transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${borderAndBg} ${
+      className={`group relative flex aspect-square w-full flex-col justify-between rounded-2xl border-2 p-2.5 sm:p-3.5 text-left backdrop-blur-md transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${borderAndBg} ${
         isCollapsedFlash ? 'animate-collapse-flash' : ''
       } ${
         isInteractive || isSelected ? 'cursor-pointer active:scale-[0.98]' : 'cursor-default'
@@ -62,7 +62,7 @@ export default function BoardCell({
     >
       {/* Top bar: cell/qubit index and status tag */}
       <div className="flex w-full items-center justify-between gap-1">
-        <span className="font-mono text-[11px] font-semibold tracking-tight text-slate-500 group-hover:text-slate-400">
+        <span className="font-mono text-[11px] font-semibold tracking-tight text-slate-500 group-hover:text-sky-700">
           {index} · q{toSubscript(index)}
         </span>
 
@@ -70,8 +70,8 @@ export default function BoardCell({
           <span
             className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
               currentPlayer === 'X'
-                ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-400/40'
-                : 'bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-400/40'
+                ? 'bg-sky-500/15 text-sky-800 border border-sky-400/50'
+                : 'bg-indigo-500/15 text-indigo-800 border border-indigo-400/50'
             }`}
           >
             1st
@@ -79,7 +79,7 @@ export default function BoardCell({
         )}
 
         {!isSelected && isCollapsed && (
-          <span className="rounded-full border border-slate-700 bg-slate-800/90 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wider text-slate-400">
+          <span className="rounded-full border border-sky-200 bg-sky-50/90 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wider text-sky-700">
             Locked
           </span>
         )}
@@ -91,8 +91,8 @@ export default function BoardCell({
           <span
             className={`animate-classical-lock select-none text-5xl sm:text-6xl font-bold leading-none tracking-tight ${
               classicalMark === 'X'
-                ? 'text-cyan-400 drop-shadow-[0_0_16px_rgba(34,211,238,0.45)]'
-                : 'text-fuchsia-400 drop-shadow-[0_0_16px_rgba(232,121,249,0.45)]'
+                ? 'text-sky-600 drop-shadow-[0_2px_10px_rgba(2,132,199,0.28)]'
+                : 'text-indigo-600 drop-shadow-[0_2px_10px_rgba(79,70,229,0.28)]'
             }`}
           >
             {classicalMark}
@@ -105,23 +105,23 @@ export default function BoardCell({
                 <span
                   key={`${mark.move_id}-${mark.paired_cell}`}
                   title={`Move #${mark.move_id}: ${mark.player} entangled between Cell ${index} & Cell ${mark.paired_cell}`}
-                  className={`animate-spooky-pop inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-xs sm:text-sm font-semibold shadow-sm ${
+                  className={`animate-spooky-pop inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-xs sm:text-sm font-semibold shadow-xs ${
                     isX
-                      ? 'border-cyan-400/45 bg-cyan-500/15 text-cyan-200'
-                      : 'border-fuchsia-400/45 bg-fuchsia-500/15 text-fuchsia-200'
+                      ? 'border-sky-400/55 bg-sky-100/85 text-sky-800'
+                      : 'border-indigo-400/50 bg-indigo-100/85 text-indigo-800'
                   }`}
                 >
                   <span>
                     {mark.player}
                     {toSubscript(mark.move_id)}
                   </span>
-                  <span className="text-[10px] opacity-65">↔{mark.paired_cell}</span>
+                  <span className="text-[10px] opacity-70">↔{mark.paired_cell}</span>
                 </span>
               );
             })}
           </div>
         ) : (
-          <span className="text-xs font-medium text-slate-600 opacity-0 transition-opacity group-hover:opacity-100">
+          <span className="text-xs font-medium text-sky-600/60 opacity-0 transition-opacity group-hover:opacity-100">
             {isSelected ? 'Selected' : 'Select'}
           </span>
         )}
@@ -130,7 +130,7 @@ export default function BoardCell({
       {/* Bottom subtle entanglement count */}
       <div className="flex h-3.5 w-full items-center justify-end">
         {!isCollapsed && quantumMarks.length > 0 && (
-          <span className="font-mono text-[10px] text-slate-500">
+          <span className="font-mono text-[10px] font-medium text-slate-500">
             |ψ⟩ ×{quantumMarks.length}
           </span>
         )}
