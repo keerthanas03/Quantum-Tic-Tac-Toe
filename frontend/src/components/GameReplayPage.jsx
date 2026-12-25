@@ -743,7 +743,7 @@ export default function GameReplayPage({ activeGameId, moveCount, onBackToBoard 
           {/* Speed Control & Granularity Toggle */}
           <div className="flex flex-wrap items-center gap-3">
             <div className="glass-nav flex items-center gap-1 rounded-xl p-1">
-              <span className="px-2 text-[11px] font-semibold text-slate-600">Speed</span>
+              <span className="px-2 text-[11px] font-semibold text-sky-100">Speed</span>
               {SPEED_OPTIONS.map((opt) => (
                 <button
                   key={opt.label}
@@ -751,8 +751,8 @@ export default function GameReplayPage({ activeGameId, moveCount, onBackToBoard 
                   onClick={() => setSpeedMs(opt.ms)}
                   className={`rounded-lg px-2 py-1 font-mono text-[11px] font-semibold transition cursor-pointer ${
                     speedMs === opt.ms
-                      ? 'bg-white/95 text-sky-800 border border-sky-300 shadow-xs'
-                      : 'text-slate-600 hover:text-sky-900'
+                      ? 'bg-white/95 text-sky-900 border border-sky-300 shadow-xs'
+                      : 'text-sky-100 hover:bg-blue-400/25 hover:text-white'
                   }`}
                 >
                   {opt.label}
@@ -769,8 +769,8 @@ export default function GameReplayPage({ activeGameId, moveCount, onBackToBoard 
                 }}
                 className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
                   timelineMode === 'moves'
-                    ? 'bg-white/95 text-sky-800 shadow-xs'
-                    : 'text-slate-600 hover:text-sky-900'
+                    ? 'bg-white/95 text-sky-900 shadow-xs'
+                    : 'text-sky-100 hover:bg-blue-400/25 hover:text-white'
                 }`}
               >
                 Move Timeline
@@ -783,8 +783,8 @@ export default function GameReplayPage({ activeGameId, moveCount, onBackToBoard 
                 }}
                 className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
                   timelineMode === 'events'
-                    ? 'bg-white/95 text-indigo-800 shadow-xs'
-                    : 'text-slate-600 hover:text-sky-900'
+                    ? 'bg-white/95 text-indigo-900 shadow-xs'
+                    : 'text-sky-100 hover:bg-blue-400/25 hover:text-white'
                 }`}
               >
                 All Events ({events.length})

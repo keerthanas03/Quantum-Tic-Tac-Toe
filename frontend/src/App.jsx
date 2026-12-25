@@ -24,6 +24,24 @@ import SidePanel from './components/SidePanel';
 import WinnerModal from './components/WinnerModal';
 
 const SESSION_STORAGE_KEY = 'qttt_game_id';
+const A11Y_STORAGE_KEY = 'qttt_a11y_prefs';
+
+function loadA11yPrefs() {
+  try {
+    const raw = localStorage.getItem(A11Y_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        largeText: Boolean(parsed.largeText),
+        highContrast: Boolean(parsed.highContrast),
+        reduceMotion: Boolean(parsed.reduceMotion),
+      };
+    }
+  } catch {
+    // Fallback cleanly when storage is unavailable.
+  }
+  return { largeText: false, highContrast: false, reduceMotion: false };
+}
 
 export default function App() {
   const [gameId, setGameId] = useState(() => sessionStorage.getItem(SESSION_STORAGE_KEY));
@@ -39,8 +57,26 @@ export default function App() {
   const [errorMsg, setErrorMsg] = useState('');
   const [circuitData, setCircuitData] = useState(null);
   const [activeView, setActiveView] = useState('board');
+  const [a11yPrefs, setA11yPrefs] = useState(loadA11yPrefs);
 
   const flashTimerRef = useRef(null);
+  const boardCellRefs = useRef([]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.text = a11yPrefs.largeText ? 'large' : 'normal';
+    root.dataset.contrast = a11yPrefs.highContrast ? 'high' : 'normal';
+    root.dataset.motion = a11yPrefs.reduceMotion ? 'reduced' : 'normal';
+    try {
+      localStorage.setItem(A11Y_STORAGE_KEY, JSON.stringify(a11yPrefs));
+    } catch {
+      // Ignore storage write errors.
+    }
+  }, [a11yPrefs]);
+
+  const toggleA11yPref = (key) => {
+    setA11yPrefs((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
 
   const refreshCircuit = useCallback(async (targetGameId, targetMode) => {
     const resolvedId = typeof targetGameId === 'string' ? targetGameId : gameId;
@@ -295,14 +331,25 @@ export default function App() {
 
   return (
     <div className="relative min-h-screen overflow-x-hidden px-4 py-5 sm:px-6 sm:py-7">
+      <a href="#main-content" className="skip-link">
+        Skip to main content
+      </a>
+
+      {/* Screen-reader live region for game events and selection announcements */}
+      <div role="status" aria-live="polite" className="sr-only">
+        {selectedCell !== null
+          ? `Cell ${selectedCell} selected for Player ${currentPlayer}. Choose a second empty square to complete the entangled move.`
+          : gameState?.last_event || ''}
+      </div>
+
       {/* Ambient Ocean Light Glows for Glassmorphism */}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 -z-10 overflow-hidden"
       >
-        <div className="absolute -top-32 -left-24 h-96 w-96 rounded-full bg-sky-300/35 blur-3xl" />
-        <div className="absolute top-1/4 -right-28 h-[28rem] w-[28rem] rounded-full bg-cyan-300/30 blur-3xl" />
-        <div className="absolute -bottom-32 left-1/3 h-96 w-96 rounded-full bg-indigo-200/30 blur-3xl" />
+        <div className="absolute -top-32 -left-24 h-96 w-96 rounded-full bg-blue-500/35 blur-3xl" />
+        <div className="absolute top-1/4 -right-28 h-[28rem] w-[28rem] rounded-full bg-cyan-400/25 blur-3xl" />
+        <div className="absolute -bottom-32 left-1/3 h-96 w-96 rounded-full bg-indigo-500/30 blur-3xl" />
       </div>
 
       <div className="mx-auto flex w-full max-w-7xl flex-col gap-5">
@@ -340,49 +387,96 @@ export default function App() {
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5 sm:justify-end">
-              {/* Turn indicator */}
+            <div className="flex flex-col items-stretch gap-2 sm:items-end">
+              {/* Accessibility Quick Controls */}
               <div
-                className={`flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs sm:text-sm font-semibold transition-colors backdrop-blur-md ${
-                  gameState?.winner
-                    ? 'border-amber-400/70 bg-amber-100/80 text-amber-900'
-                    : isXTurn
-                    ? 'border-sky-400/65 bg-sky-100/80 text-sky-900 shadow-xs'
-                    : 'border-indigo-400/65 bg-indigo-100/80 text-indigo-900 shadow-xs'
-                }`}
+                role="group"
+                aria-label="Accessibility preferences"
+                className="flex flex-wrap items-center gap-1.5 sm:justify-end"
               >
-                <span
-                  className={`h-2.5 w-2.5 rounded-full ${
-                    gameState?.winner
-                      ? 'bg-amber-500'
-                      : isXTurn
-                      ? 'bg-sky-500 animate-pulse'
-                      : 'bg-indigo-500 animate-pulse'
+                <button
+                  type="button"
+                  aria-pressed={a11yPrefs.largeText}
+                  onClick={() => toggleA11yPref('largeText')}
+                  className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                    a11yPrefs.largeText
+                      ? 'border-blue-600 bg-blue-600 text-white shadow-xs'
+                      : 'border-sky-300 bg-white/80 text-slate-800 hover:bg-white'
                   }`}
-                />
-                <span>
-                  {gameState?.winner
-                    ? gameState.winner === 'DRAW'
-                      ? 'Result: Draw'
-                      : `Winner: Player ${gameState.winner}`
-                    : `Player ${currentPlayer}'s Turn`}
-                </span>
-                {!gameState?.winner && (
-                  <span className="rounded-md bg-white/80 px-1.5 py-0.5 font-mono text-xs text-slate-800">
-                    {currentPlayer}
-                    {toSubscript(nextMoveId)}
-                  </span>
-                )}
+                >
+                  Aa Large Text
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={a11yPrefs.highContrast}
+                  onClick={() => toggleA11yPref('highContrast')}
+                  className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                    a11yPrefs.highContrast
+                      ? 'border-blue-700 bg-slate-900 text-white shadow-xs'
+                      : 'border-sky-300 bg-white/80 text-slate-800 hover:bg-white'
+                  }`}
+                >
+                  High Contrast
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={a11yPrefs.reduceMotion}
+                  onClick={() => toggleA11yPref('reduceMotion')}
+                  className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                    a11yPrefs.reduceMotion
+                      ? 'border-blue-600 bg-blue-600 text-white shadow-xs'
+                      : 'border-sky-300 bg-white/80 text-slate-800 hover:bg-white'
+                  }`}
+                >
+                  Reduce Motion
+                </button>
               </div>
 
-              <button
-                type="button"
-                onClick={handleNewGame}
-                disabled={isSubmitting}
-                className="rounded-xl bg-gradient-to-r from-sky-500 to-cyan-500 px-4 py-2 text-xs sm:text-sm font-semibold text-white shadow-md shadow-sky-500/20 transition hover:brightness-105 active:scale-[0.98] disabled:opacity-50 cursor-pointer"
-              >
-                New Game
-              </button>
+              <div className="flex flex-wrap items-center gap-2.5 sm:justify-end">
+                {/* Turn indicator */}
+                <div
+                  className={`flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs sm:text-sm font-semibold transition-colors backdrop-blur-md ${
+                    gameState?.winner
+                      ? 'border-amber-400/70 bg-amber-100/90 text-amber-950'
+                      : isXTurn
+                      ? 'border-sky-400/75 bg-sky-100/90 text-sky-950 shadow-xs'
+                      : 'border-indigo-400/75 border-dashed bg-indigo-100/90 text-indigo-950 shadow-xs'
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`h-2.5 w-2.5 rounded-full ${
+                      gameState?.winner
+                        ? 'bg-amber-500'
+                        : isXTurn
+                        ? 'bg-sky-600 animate-pulse'
+                        : 'bg-indigo-600 animate-pulse'
+                    }`}
+                  />
+                  <span>
+                    {gameState?.winner
+                      ? gameState.winner === 'DRAW'
+                        ? 'Result: Draw'
+                        : `Winner: Player ${gameState.winner}`
+                      : `Player ${currentPlayer}'s Turn`}
+                  </span>
+                  {!gameState?.winner && (
+                    <span className="rounded-md bg-white/90 px-1.5 py-0.5 font-mono text-xs text-slate-900">
+                      {currentPlayer}
+                      {toSubscript(nextMoveId)}
+                    </span>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleNewGame}
+                  disabled={isSubmitting}
+                  className="rounded-xl bg-gradient-to-r from-blue-600 via-sky-500 to-cyan-500 px-4 py-2 text-xs sm:text-sm font-semibold text-white shadow-md shadow-blue-950/30 transition hover:brightness-110 active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+                >
+                  New Game
+                </button>
+              </div>
             </div>
           </div>
 
@@ -397,11 +491,12 @@ export default function App() {
                 <button
                   key={item.id}
                   type="button"
+                  aria-current={isActive ? 'page' : undefined}
                   onClick={() => setActiveView(item.id)}
-                  className={`rounded-xl px-2.5 py-2 text-center text-xs font-semibold transition cursor-pointer ${
+                  className={`min-h-[40px] rounded-xl px-2.5 py-2 text-center text-xs font-semibold transition cursor-pointer ${
                     isActive
-                      ? `bg-white/95 ${item.activeText} shadow-sm border border-sky-200/90`
-                      : 'text-slate-600 hover:bg-white/45 hover:text-sky-900'
+                      ? `bg-sky-50/95 ${item.activeText} shadow-md shadow-blue-950/30 border border-cyan-200/90`
+                      : 'text-sky-100/95 hover:bg-blue-400/25 hover:text-white'
                   }`}
                 >
                   {item.label}
@@ -410,6 +505,8 @@ export default function App() {
             })}
           </nav>
         </header>
+
+        <div id="main-content" tabIndex={-1} className="flex flex-col gap-5 focus:outline-none">
 
         {/* Error notice */}
         {errorMsg && (
@@ -583,9 +680,13 @@ export default function App() {
                 </div>
 
                 {/* 3x3 Quantum Board */}
-                <div className="glass-panel w-full rounded-3xl p-4 sm:p-5">
+                <div className="glass-panel w-full rounded-3xl p-4 sm:p-5 space-y-3">
                   {gameState ? (
-                    <div className="mx-auto grid w-full max-w-[500px] grid-cols-3 gap-3 sm:gap-4">
+                    <div
+                      role="grid"
+                      aria-label="Quantum Tic-Tac-Toe 3 by 3 board"
+                      className="mx-auto grid w-full max-w-[500px] grid-cols-3 gap-3 sm:gap-4"
+                    >
                       {Array.from({ length: 9 }, (_, index) => (
                         <BoardCell
                           key={index}
@@ -600,6 +701,12 @@ export default function App() {
                           currentPlayer={currentPlayer}
                           onSelect={handleSelectCell}
                           onHoverCell={setHoveredCell}
+                          buttonRef={(el) => {
+                            boardCellRefs.current[index] = el;
+                          }}
+                          onNavigateCell={(nextIdx) => {
+                            boardCellRefs.current[nextIdx]?.focus();
+                          }}
                         />
                       ))}
                     </div>
@@ -613,6 +720,9 @@ export default function App() {
                       ))}
                     </div>
                   )}
+                  <p className="text-center text-[11px] font-medium text-slate-700">
+                    Keyboard tip: Use <kbd className="rounded border border-sky-300 bg-white/90 px-1.5 py-0.5 font-mono text-[10px]">Arrow Keys</kbd> to move across squares and <kbd className="rounded border border-sky-300 bg-white/90 px-1.5 py-0.5 font-mono text-[10px]">Enter</kbd> or <kbd className="rounded border border-sky-300 bg-white/90 px-1.5 py-0.5 font-mono text-[10px]">Space</kbd> to select.
+                  </p>
                 </div>
 
                 {/* AI Move & Structured Explanation */}
@@ -723,6 +833,7 @@ export default function App() {
             </div>
           </>
         )}
+        </div>
       </div>
 
       {/* Winner / Draw Modal */}

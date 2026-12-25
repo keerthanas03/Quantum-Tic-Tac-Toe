@@ -591,7 +591,7 @@ export default function BlochSphere3D({
                   className={`rounded-md px-2 py-0.5 font-semibold transition cursor-pointer ${
                     demoBase === 'session'
                       ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-sky-900'
+                      : 'text-sky-100 hover:bg-blue-400/25 hover:text-white'
                   }`}
                 >
                   From Live Qubit
@@ -602,7 +602,7 @@ export default function BlochSphere3D({
                   className={`rounded-md px-2 py-0.5 font-semibold transition cursor-pointer ${
                     demoBase === 'zero'
                       ? 'bg-white text-sky-800 shadow-xs'
-                      : 'text-slate-600 hover:text-sky-900'
+                      : 'text-sky-100 hover:bg-blue-400/25 hover:text-white'
                   }`}
                 >
                   From |0⟩

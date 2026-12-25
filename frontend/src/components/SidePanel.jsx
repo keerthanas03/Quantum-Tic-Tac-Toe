@@ -32,8 +32,8 @@ export default function SidePanel({
           onClick={() => handleSelectTab('graph')}
           className={`rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold transition cursor-pointer ${
             activeTab === 'graph'
-              ? 'bg-white/90 text-sky-900 shadow-sm border border-sky-200/80'
-              : 'text-slate-600 hover:text-sky-800'
+              ? 'bg-white/95 text-sky-900 shadow-sm border border-sky-200/80'
+              : 'text-sky-100/95 hover:bg-blue-400/25 hover:text-white'
           }`}
         >
           Entanglement Graph
@@ -46,8 +46,8 @@ export default function SidePanel({
           onClick={() => handleSelectTab('circuit')}
           className={`rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold transition cursor-pointer ${
             activeTab === 'circuit'
-              ? 'bg-white/90 text-sky-900 shadow-sm border border-sky-200/80'
-              : 'text-slate-600 hover:text-sky-800'
+              ? 'bg-white/95 text-sky-900 shadow-sm border border-sky-200/80'
+              : 'text-sky-100/95 hover:bg-blue-400/25 hover:text-white'
           }`}
         >
           Quantum Circuit &amp; Rules
